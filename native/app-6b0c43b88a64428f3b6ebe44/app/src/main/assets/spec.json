@@ -1,0 +1,418 @@
+{
+  "version": 2,
+  "app": {
+    "name": "سباق العربات",
+    "tagline": "محاكاة واقعية لسباقات السيارات وتعديلها",
+    "package": "com.nux.app",
+    "description": "تطوير وقيادة سيارات واقعية، منافسة في حلبات متعددة، واعتلاء قائمة المتصدرين مع تجربة قيادة فيزيائية ممتعة.",
+    "icon": "📱",
+    "iconBackground": "#FF3B30",
+    "iconForeground": "#FFFFFF",
+    "adaptive": true
+  },
+  "theme": {
+    "primary": "#FF3B30",
+    "background": "#121212",
+    "surface": "#1E1E1E",
+    "text": "#FFFFFF",
+    "dark": true,
+    "radius": 20
+  },
+  "start": "main_menu",
+  "screens": [
+    {
+      "id": "main_menu",
+      "title": "القائمة الرئيسية",
+      "icon": "🏎️",
+      "subtitle": "مرحباً بك في عالم السرعة",
+      "components": [
+        {
+          "type": "image",
+          "emoji": "🏎️",
+          "caption": "استعد للانطلاق في أسرع سباقات محاكاة!",
+          "height": 160
+        },
+        {
+          "type": "stat",
+          "label": "إجمالي النقاط القياسية",
+          "value": "",
+          "source": "player_score"
+        },
+        {
+          "type": "card",
+          "title": "بدء سباق جديد",
+          "text": "اختر المضمار وابدأ التحدي الآن",
+          "action": {
+            "type": "navigate",
+            "target": "track_select"
+          }
+        },
+        {
+          "type": "card",
+          "title": "المرآب والترقيات",
+          "text": "عدّل سيارتك أو اشترِ سيارات رياضية جديدة",
+          "action": {
+            "type": "navigate",
+            "target": "garage"
+          }
+        },
+        {
+          "type": "button",
+          "label": "🏆 قائمة المتصدرين",
+          "action": {
+            "type": "navigate",
+            "target": "leaderboard"
+          }
+        }
+      ]
+    },
+    {
+      "id": "garage",
+      "title": "المرآب والتخصيص",
+      "icon": "🔧",
+      "subtitle": "شراء وتطوير السيارات",
+      "components": [
+        {
+          "type": "banner",
+          "text": "قم بتخصيص محرك سيارتك وشكلها الخارجي لتحقيق أفضل أداء!"
+        },
+        {
+          "type": "heading",
+          "text": "السيارات المتاحة"
+        },
+        {
+          "type": "list",
+          "source": "car",
+          "titleField": "name",
+          "subtitleField": "speed",
+          "empty": "لا توجد سيارات في المرآب، قم بلمس إضافة سيارة جددة",
+          "removable": true,
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "heading",
+          "text": "إضافة سيارة جديدة للمرآب"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "field": "name",
+              "label": "اسم السيارة",
+              "placeholder": "مثال: البرق السريع GT",
+              "secure": false
+            },
+            {
+              "field": "speed",
+              "label": "السرعة القصوى (كم/س)",
+              "placeholder": "320",
+              "secure": false
+            },
+            {
+              "field": "acceleration",
+              "label": "التسارع (0-100 كم/س)",
+              "placeholder": "2.8 ثانية",
+              "secure": false
+            },
+            {
+              "field": "price",
+              "label": "السعر (عملة داخل اللعبة)",
+              "placeholder": "50000",
+              "secure": false
+            }
+          ],
+          "submitLabel": "إضافة السيارة إلى المرآب",
+          "action": {
+            "type": "add",
+            "data": "car"
+          }
+        }
+      ]
+    },
+    {
+      "id": "track_select",
+      "title": "اختيار المضمار",
+      "icon": "🛣️",
+      "subtitle": "حدد البيئة ونوع التحدي",
+      "components": [
+        {
+          "type": "chips",
+          "items": [
+            "الكل",
+            "مدينة",
+            "صحراء",
+            "حلبة مغلقة"
+          ]
+        },
+        {
+          "type": "list",
+          "source": "track",
+          "titleField": "name",
+          "subtitleField": "difficulty",
+          "empty": "لا توجد حلبات متاحة حالياً، أنشئ مضماراً جديداً",
+          "removable": true,
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "card",
+          "title": "انطلاق في السباق",
+          "text": "ابدأ القيادة في الواجهة التفاعلية",
+          "action": {
+            "type": "navigate",
+            "target": "gameplay"
+          }
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "heading",
+          "text": "إنشاء حلبة سباق جديدة"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "field": "name",
+              "label": "اسم المضمار",
+              "placeholder": "مثال: طريق الصحراء السريع",
+              "secure": false
+            },
+            {
+              "field": "difficulty",
+              "label": "الصعوبة",
+              "placeholder": "سهل / متوسط / محترف",
+              "secure": false
+            },
+            {
+              "field": "length_km",
+              "label": "طول الحلبة (كم)",
+              "placeholder": "5.4",
+              "secure": false
+            },
+            {
+              "field": "environment_type",
+              "label": "نوع البيئة",
+              "placeholder": "صحراء",
+              "secure": false
+            }
+          ],
+          "submitLabel": "حفظ المضمار",
+          "action": {
+            "type": "add",
+            "data": "track"
+          }
+        }
+      ]
+    },
+    {
+      "id": "gameplay",
+      "title": "شاشة السباق",
+      "icon": "🎮",
+      "subtitle": "محاكاة القيادة حية",
+      "components": [
+        {
+          "type": "image",
+          "emoji": "🏁",
+          "caption": "جاري السباق... اضغط للتحكم والسرعة!",
+          "height": 180
+        },
+        {
+          "type": "banner",
+          "text": "السرعة الحالية: 240 كم/س - الترتيب: 1/8"
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "heading",
+          "text": "تسجيل النتيجة النهائية"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "field": "player_name",
+              "label": "اسم السائق",
+              "placeholder": "أدخل اسمك",
+              "secure": false
+            },
+            {
+              "field": "completion_time",
+              "label": "زمن الإنهاء (دقيقة:ثانية)",
+              "placeholder": "01:45.20",
+              "secure": false
+            },
+            {
+              "field": "rank",
+              "label": "الترتيب النهائي",
+              "placeholder": "المركز الأول",
+              "secure": false
+            }
+          ],
+          "submitLabel": "إنهاء السباق وحفظ النتيجة",
+          "action": {
+            "type": "add",
+            "data": "player_score"
+          }
+        },
+        {
+          "type": "button",
+          "label": "عرض نتائج المتصدرين",
+          "action": {
+            "type": "navigate",
+            "target": "leaderboard"
+          }
+        }
+      ]
+    },
+    {
+      "id": "leaderboard",
+      "title": "المتصدرون",
+      "icon": "🏆",
+      "subtitle": "أعلى الأرقام القياسية",
+      "components": [
+        {
+          "type": "stat",
+          "label": "عدد السباقات المسجلة",
+          "value": "",
+          "source": "player_score"
+        },
+        {
+          "type": "heading",
+          "text": "أفضل أوقات السائقين"
+        },
+        {
+          "type": "list",
+          "source": "player_score",
+          "titleField": "player_name",
+          "subtitleField": "completion_time",
+          "empty": "لا توجد نتائج مسجلة حتى الآن",
+          "removable": true,
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "button",
+          "label": "مسح قائمة النتائج",
+          "action": {
+            "type": "clear",
+            "data": "player_score"
+          }
+        },
+        {
+          "type": "card",
+          "title": "العودة للقائمة الرئيسية",
+          "text": "اختر سيارة أخرى وتحدّ زمانك القديم!",
+          "action": {
+            "type": "navigate",
+            "target": "main_menu"
+          }
+        }
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "car",
+      "label": "السيارات",
+      "fields": [
+        {
+          "name": "name",
+          "label": "اسم السيارة",
+          "type": "string"
+        },
+        {
+          "name": "speed",
+          "label": "السرعة",
+          "type": "string"
+        },
+        {
+          "name": "acceleration",
+          "label": "التسارع",
+          "type": "string"
+        },
+        {
+          "name": "price",
+          "label": "السعر",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "track",
+      "label": "حلبات السباق",
+      "fields": [
+        {
+          "name": "name",
+          "label": "اسم المضمار",
+          "type": "string"
+        },
+        {
+          "name": "difficulty",
+          "label": "الصعوبة",
+          "type": "string"
+        },
+        {
+          "name": "length_km",
+          "label": "الطول",
+          "type": "string"
+        },
+        {
+          "name": "environment_type",
+          "label": "البيئة",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "player_score",
+      "label": "نتائج اللاعبين",
+      "fields": [
+        {
+          "name": "player_name",
+          "label": "اسم اللاعب",
+          "type": "string"
+        },
+        {
+          "name": "completion_time",
+          "label": "الزمن",
+          "type": "string"
+        },
+        {
+          "name": "rank",
+          "label": "الترتيب",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "key": "GAME_SERVICES_API_KEY",
+      "title": "مفتاح خدمات الألعاب",
+      "reason": "ربط حسابات اللاعبين وحفظ الإنجازات وقائمة المتصدرين.",
+      "host": "google.com"
+    }
+  ],
+  "permissions": [
+    "VIBRATE"
+  ],
+  "features": [
+    "offline"
+  ],
+  "bottomNav": [
+    "main_menu",
+    "garage",
+    "track_select",
+    "leaderboard"
+  ]
+}
