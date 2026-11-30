@@ -1,0 +1,383 @@
+{
+  "version": 2,
+  "app": {
+    "name": "عداء الأنفاق",
+    "tagline": "اركض، تفادَ القطارات، وحطم الأرقام القياسية!",
+    "package": "com.nux.app",
+    "description": "لعبة ركض لا نهائي مثيرة ومليئة بالحماس على سكة الحديد. اجمع العملات، افتح الشخصيات المميزة، وتصدر قائمة اللاعبين عالمياً.",
+    "icon": "📱",
+    "iconBackground": "#FF9500",
+    "iconForeground": "#FFFFFF",
+    "adaptive": true
+  },
+  "theme": {
+    "primary": "#FF9500",
+    "background": "#121214",
+    "surface": "#1C1C1E",
+    "text": "#FFFFFF",
+    "dark": true,
+    "radius": 24
+  },
+  "start": "main_menu",
+  "screens": [
+    {
+      "id": "main_menu",
+      "title": "القائمة الرئيسية",
+      "icon": "🎮",
+      "subtitle": "جاهز للمغامرة؟",
+      "components": [
+        {
+          "type": "image",
+          "emoji": "🏃‍♂️💨",
+          "caption": "عداء الأنفاق: المغامرة تبدأ هنا!",
+          "height": 180
+        },
+        {
+          "type": "stat",
+          "label": "أفضل رقم قياسي",
+          "value": "124,500 نقطة",
+          "source": ""
+        },
+        {
+          "type": "button",
+          "label": "🚀 ابدأ الركض الآن",
+          "action": {
+            "type": "navigate",
+            "target": "gameplay"
+          }
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "card",
+          "title": "متجر الشخصيات",
+          "text": "افتح شخصيات جديدة وطور الأدوات الخارقة",
+          "action": {
+            "type": "navigate",
+            "target": "shop"
+          }
+        },
+        {
+          "type": "card",
+          "title": "لوحة الصدارة",
+          "text": "شاهد ترتيبك بين أبطال الأنفاق حول العالم",
+          "action": {
+            "type": "navigate",
+            "target": "leaderboard"
+          }
+        }
+      ]
+    },
+    {
+      "id": "gameplay",
+      "title": "شاشة اللعب",
+      "icon": "🏃",
+      "subtitle": "اصمد لأطول وقت ممكن!",
+      "components": [
+        {
+          "type": "banner",
+          "text": "⚡ انتبه! القطار قادم سريعا في المسار الأوسط!"
+        },
+        {
+          "type": "stat",
+          "label": "النقاط الحالية",
+          "value": "15,420",
+          "source": ""
+        },
+        {
+          "type": "stat",
+          "label": "العملات المجمعة",
+          "value": "340 🪙",
+          "source": ""
+        },
+        {
+          "type": "image",
+          "emoji": "🚂🏃‍♂️\ud83d",
+          "caption": "تخفيض السرعة - اسحب لليمين أو اليسار للتفادي",
+          "height": 160
+        },
+        {
+          "type": "chips",
+          "items": [
+            "🧲 مغناطيس مفعل",
+            "🛹 زلاجة حماية",
+            "🚀 حذاء القفز"
+          ]
+        },
+        {
+          "type": "button",
+          "label": "💥 إنهاء الجولة (اصطدام)",
+          "action": {
+            "type": "navigate",
+            "target": "game_over"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shop",
+      "title": "المتجر والترقيات",
+      "icon": "🛍️",
+      "subtitle": "اشترِ الشخصيات وطور قدراتك",
+      "components": [
+        {
+          "type": "stat",
+          "label": "رصيد العملات الحالي",
+          "value": "2,450 🪙",
+          "source": ""
+        },
+        {
+          "type": "heading",
+          "text": "الشخصيات المتاحة"
+        },
+        {
+          "type": "list",
+          "source": "character",
+          "titleField": "name",
+          "subtitleField": "price",
+          "empty": "لا توجد شخصيات متاحة حالياً",
+          "removable": false,
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "heading",
+          "text": "إضافة شخصية جديدة (للمطور)"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "field": "name",
+              "label": "اسم الشخصية",
+              "placeholder": "مثال: النينجا السريع",
+              "secure": false
+            },
+            {
+              "field": "price",
+              "label": "السعر (بالعملات)",
+              "placeholder": "1000 🪙",
+              "secure": false
+            },
+            {
+              "field": "image_url",
+              "label": "رمز/أيقونة الشخصية",
+              "placeholder": "🥷",
+              "secure": false
+            }
+          ],
+          "submitLabel": "إضافة للمتجر",
+          "action": {
+            "type": "add",
+            "data": "character"
+          }
+        }
+      ]
+    },
+    {
+      "id": "leaderboard",
+      "title": "لوحة الصدارة",
+      "icon": "🏆",
+      "subtitle": "أفضل العدائين هذا الأسبوع",
+      "components": [
+        {
+          "type": "banner",
+          "text": "🌟 أنجز المزيد من الركض لتتصدر القائمة العالمية!"
+        },
+        {
+          "type": "list",
+          "source": "leaderboard_entry",
+          "titleField": "player_name",
+          "subtitleField": "score",
+          "empty": "لا توجد نتائج مسجلة حتى الآن",
+          "removable": true,
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "heading",
+          "text": "تسجيل نتيجة جديدة"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "field": "player_name",
+              "label": "اسم اللاعب",
+              "placeholder": "أدخل اسمك",
+              "secure": false
+            },
+            {
+              "field": "score",
+              "label": "النتيجة",
+              "placeholder": "مثال: 85,000 نقطة",
+              "secure": false
+            },
+            {
+              "field": "rank",
+              "label": "الترتيب",
+              "placeholder": "#1",
+              "secure": false
+            }
+          ],
+          "submitLabel": "حفظ النتيجة",
+          "action": {
+            "type": "add",
+            "data": "leaderboard_entry"
+          }
+        }
+      ]
+    },
+    {
+      "id": "game_over",
+      "title": "نهاية الجولة",
+      "icon": "💀",
+      "subtitle": "حاوِلت بجهد رائع!",
+      "components": [
+        {
+          "type": "image",
+          "emoji": "💥🏃‍♂️\ud83d",
+          "caption": "تم الاصطدام بالقطار!",
+          "height": 140
+        },
+        {
+          "type": "stat",
+          "label": "النقاط المحققة",
+          "value": "15,420",
+          "source": ""
+        },
+        {
+          "type": "stat",
+          "label": "العملات الجموعة",
+          "value": "+340 🪙",
+          "source": ""
+        },
+        {
+          "type": "card",
+          "title": "🎉 رقم قياسي جديد!",
+          "text": "لقد تجاوزت رقمك السابق بـ 1,200 نقطة!",
+          "action": {
+            "type": "none"
+          }
+        },
+        {
+          "type": "button",
+          "label": "🔄 إعادة اللعب فوراً",
+          "action": {
+            "type": "navigate",
+            "target": "gameplay"
+          }
+        },
+        {
+          "type": "button",
+          "label": "🏠 العودة للقائمة الرئيسية",
+          "action": {
+            "type": "navigate",
+            "target": "main_menu"
+          }
+        }
+      ]
+    }
+  ],
+  "data": [
+    {
+      "name": "player_profile",
+      "label": "ملف اللاعب",
+      "fields": [
+        {
+          "name": "username",
+          "label": "اسم المستخدم",
+          "type": "string"
+        },
+        {
+          "name": "high_score",
+          "label": "أعلى نتيجة",
+          "type": "string"
+        },
+        {
+          "name": "coins_balance",
+          "label": "رصيد العملات",
+          "type": "string"
+        },
+        {
+          "name": "selected_character",
+          "label": "الشخصية المحددة",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "character",
+      "label": "الشخصيات",
+      "fields": [
+        {
+          "name": "name",
+          "label": "اسم الشخصية",
+          "type": "string"
+        },
+        {
+          "name": "price",
+          "label": "السعر",
+          "type": "string"
+        },
+        {
+          "name": "is_unlocked",
+          "label": "مفتوحة",
+          "type": "string"
+        },
+        {
+          "name": "image_url",
+          "label": "الصورة",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "leaderboard_entry",
+      "label": "سجل قائمة الصدارة",
+      "fields": [
+        {
+          "name": "player_name",
+          "label": "اسم اللاعب",
+          "type": "string"
+        },
+        {
+          "name": "score",
+          "label": "النقاط",
+          "type": "string"
+        },
+        {
+          "name": "rank",
+          "label": "الترتيب",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "key": "GAME_ANALYTICS_KEY",
+      "title": "مفتاح تحليلات اللعبة",
+      "reason": "لتتبع أداء اللعبة وسلوك اللاعبين لتحسين تجربة اللعب",
+      "host": "api.gameanalytics.com"
+    }
+  ],
+  "permissions": [
+    "VIBRATE"
+  ],
+  "features": [
+    "offline"
+  ],
+  "bottomNav": [
+    "main_menu",
+    "gameplay",
+    "shop",
+    "leaderboard"
+  ]
+}
