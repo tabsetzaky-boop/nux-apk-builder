@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.nux.game.game'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.nux.game.game'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.1'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('NUX_KEYSTORE') ?: '../nux-release.jks')
+            storePassword System.getenv('NUX_STORE_PASS') ?: 'nuxbuild'
+            keyAlias System.getenv('NUX_KEY_ALIAS') ?: 'nux'
+            keyPassword System.getenv('NUX_KEY_PASS') ?: 'nuxbuild'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+}
