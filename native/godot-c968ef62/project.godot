@@ -1,0 +1,16 @@
+config_version=5
+[application]
+config/name="ULTIMATE DRIVE 3D"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.2", "Forward+")
+[physics]
+3d/default_gravity=9.8
+[input]
+forward={ "deadzone": 0.5, "events": [ Object(InputEventKey,"physical_keycode":87) ] }
+back={ "deadzone": 0.5, "events": [ Object(InputEventKey,"physical_keycode":83) ] }
+left={ "deadzone": 0.5, "events": [ Object(InputEventKey,"physical_keycode":65) ] }
+right={ "deadzone": 0.5, "events": [ Object(InputEventKey,"physical_keycode":68) ] }
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true
