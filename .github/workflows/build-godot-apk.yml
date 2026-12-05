@@ -106,10 +106,37 @@ jobs:
           "$GODOT_BIN" --headless --editor --quit --path "$PROJECT_DIR" || true
           ls -la "$PROJECT_DIR"
 
+      - name: تثبيت إعداد المحرّك بعد الاستيراد
+        run: |
+          set -e
+          mkdir -p "$HOME/.config/godot"
+          write_settings() {
+            {
+              echo '[gd_resource type="EditorSettings" format=3]'
+              echo ''
+              echo '[resource]'
+              echo "export/android/android_sdk_path = \"${ANDROID_SDK_ROOT}\""
+              echo "export/android/java_sdk_path = \"${JAVA_HOME}\""
+              echo "export/android/debug_keystore = \"${GITHUB_WORKSPACE}/debug.keystore\""
+              echo 'export/android/debug_keystore_user = "androiddebugkey"'
+              echo 'export/android/debug_keystore_pass = "android"'
+            } > "$1"
+          }
+          write_settings "$HOME/.config/godot/editor_settings-4.tres"
+          write_settings "$HOME/.config/godot/editor_settings-4.3.tres"
+
       - name: تصدير APK
         run: |
           set -e
-          "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/app-debug.apk"
+          echo "--- export templates ---"
+          ls "$HOME/.local/share/godot/export_templates/" || true
+          ls "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" | head -12 || true
+          echo "--- editor settings ---"
+          cat "$HOME/.config/godot/editor_settings-4.tres" || true
+          echo "--- export preset ---"
+          cat "$PROJECT_DIR/export_presets.cfg"
+          echo "--- export ---"
+          "$GODOT_BIN" --headless --verbose --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/app-debug.apk" 2>&1 | tail -80
           test -s "$GITHUB_WORKSPACE/app-debug.apk"
           ls -lh "$GITHUB_WORKSPACE/app-debug.apk"
 
