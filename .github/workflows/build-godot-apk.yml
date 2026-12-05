@@ -105,6 +105,10 @@ jobs:
       - name: استيراد المشروع
         run: |
           set -e
+          # Godot يرفض تصدير أندرويد بصمت إذا لم يُفعّل ضغط ETC2/ASTC في المشروع.
+          if ! grep -q "import_etc2_astc" "$PROJECT_DIR/project.godot"; then
+            printf '\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\n' >> "$PROJECT_DIR/project.godot"
+          fi
           "$GODOT_BIN" --headless --editor --quit --path "$PROJECT_DIR" || true
           ls -la "$PROJECT_DIR"
 
