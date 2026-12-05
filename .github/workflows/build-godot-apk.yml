@@ -142,10 +142,22 @@ jobs:
           sed -i "s|custom_template/release=\"\"|custom_template/release=\"$GODOT_TEMPLATES/android_release.apk\"|" "$PROJECT_DIR/export_presets.cfg"
           echo "--- export preset ---"
           cat "$PROJECT_DIR/export_presets.cfg"
-          echo "--- export ---"
-          "$GODOT_BIN" --headless --verbose --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/app-debug.apk" 2>&1 | tail -80
-          test -s "$GITHUB_WORKSPACE/app-debug.apk"
-          ls -lh "$GITHUB_WORKSPACE/app-debug.apk"
+          echo "--- release keystore ---"
+          keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release.keystore" -storepass nuxrelease -alias nux -keypass nuxrelease -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Nux, OU=Nux, O=Nux, L=Cairo, ST=Cairo, C=EG" > /dev/null
+          sed -i "s|keystore/release=\"\"|keystore/release=\"$GITHUB_WORKSPACE/release.keystore\"|" "$PROJECT_DIR/export_presets.cfg"
+          sed -i "s|keystore/release_user=\"\"|keystore/release_user=\"nux\"|" "$PROJECT_DIR/export_presets.cfg"
+          sed -i "s|keystore/release_password=\"\"|keystore/release_password=\"nuxrelease\"|" "$PROJECT_DIR/export_presets.cfg"
+          echo "--- export release ---"
+          "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-release "Android" "$GITHUB_WORKSPACE/app-release.apk" 2>&1 | tail -40 || true
+          if [ ! -s "$GITHUB_WORKSPACE/app-release.apk" ]; then
+            echo "--- export debug fallback ---"
+            "$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/app-debug.apk" 2>&1 | tail -40 || true
+          fi
+          APK="$GITHUB_WORKSPACE/app-release.apk"
+          [ -s "$APK" ] || APK="$GITHUB_WORKSPACE/app-debug.apk"
+          test -s "$APK"
+          cp "$APK" "$GITHUB_WORKSPACE/app.apk"
+          ls -lh "$GITHUB_WORKSPACE/app.apk"
 
       - name: نشر ملف APK
         uses: softprops/action-gh-release@v2
@@ -156,4 +168,4 @@ jobs:
             Nux Godot APK
             version: ${{ inputs.version_name }} (${{ inputs.version_code }})
             package: ${{ inputs.package_id }}
-          files: $GITHUB_WORKSPACE/app-debug.apk
+          files: $GITHUB_WORKSPACE/app.apk
