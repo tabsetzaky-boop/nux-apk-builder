@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>محاكي الهجولة 3D</title>
+    <style>
+        body { margin: 0; padding: 0; background: #333; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; touch-action: none; }
+        #gameContainer { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        canvas { background: #87CEEB; display: block; max-width: 100%; max-height: 100%; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #ui { position: absolute; top: 20px; right: 20px; color: white; text-shadow: 2px 2px 4px #000; font-size: 24px; pointer-events: none; }
+        #menu, #gameOver { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; flex-direction: column; justify-content: center; align-items: center; color: white; text-align: center; }
+        .btn { padding: 15px 40px; font-size: 24px; background: #e74c3c; color: white; border: none; border-radius: 10px; cursor: pointer; margin-top: 20px; transition: 0.3s; }
+        .btn:hover { background: #c0392b; transform: scale(1.1); }
+        #controls { position: absolute; bottom: 20px; left: 20px; display: none; gap: 10px; }
+        .touch-btn { width: 60px; height: 60px; background: rgba(255,255,255,0.3); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; color: white; user-select: none; }
+        @media (max-width: 768px) { #controls { display: flex; } }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        <div id="ui">
+            <div>المسافة: <span id="scoreVal">0</span> م</div>
+            <div>السرعة: <span id="speedVal">0</span> كم/س</div>
+        </div>
+        <div id="menu">
+            <h1>محاكي الهجولة 3D</h1>
+            <p>استخدم الأسهم للتحكم وتجنب الخروج عن الطريق</p>
+            <button class="btn" onclick="startGame()">ابدأ اللعب</button>
+        </div>
+        <div id="gameOver" style="display:none">
+            <h1>انتهت اللعبة!</h1>
+            <p id="finalScore"></p>
+            <button class="btn" onclick="startGame()">إعادة المحاولة</button>
+        </div>
+        <div id="controls">
+            <div class="touch-btn" id="btnL">◀</div>
+            <div class="touch-btn" id="btnR">▶</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('scoreVal');
+        const speedEl = document.getElementById('speedVal');
+        const menu = document.getElementById('menu');
+        const gameOverScreen = document.getElementById('gameOver');
+
+        let width, height, playerX = 0, distance = 0, speed = 0, maxSpeed = 200, accel = 0.5, breaking = 0.9, decel = 0.1;
+        let road = [], trackLength = 0, cameraDepth = 0.8, playerZ = 80, roadWidth = 2000, segmentLength = 200;
+        let keys = {}, isPlaying = false;
+
+        function resize() {
+            width = window.innerWidth; 
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function resetRoad() {
+            road = [];
+            for (let n = 0; n < 500; n++) {
+                road.push({
+                    z: n * segmentLength,
+                    curve: Math.sin(n / 20) * 2,
+                    p1: { world: { x: 0, y: 0, z: n * segmentLength }, screen: { x: 0, y: 0, w: 0 } },
+                    p2: { world: { x: 0, y: 0, z: (n + 1) * segmentLength }, screen: { x: 0, y: 0, w: 0 } },
+                    color: Math.floor(n / 3) % 2 ? { road: '#333', grass: '#2ecc71', rum: '#fff' } : { road: '#444', grass: '#27ae60', rum: '#e74c3c' }
+                });
+            }
+            trackLength = road.length * segmentLength;
+        }
+
+        function project(p, cameraX, cameraY, cameraZ) {
+            p.camera = { x: (p.world.x || 0) - cameraX, y: (p.world.y || 0) - cameraY, z: (p.world.z || 0) - cameraZ };
+            let scale = cameraDepth / p.camera.z;
+            p.screen.x = Math.round((width / 2) + (scale * p.camera.x * width / 2));
+            p.screen.y = Math.round((height / 2) - (scale * p.camera.y * height / 2));
+            p.screen.w = Math.round((scale * roadWidth * width / 2));
+        }
+
+        function drawPolygon(x1, y1, w1, x2, y2, w2, color) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x1 - w1, y1); ctx.lineTo(x2 - w2, y2);
+            ctx.lineTo(x2 + w2, y2); ctx.lineTo(x1 + w1, y1);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function update(dt) {
+            if (!isPlaying) return;
+
+            if (keys[39] || keys[68] || keys.right) playerX += 0.05 * (speed / maxSpeed);
+            if (keys[37] || keys[65] || keys.left) playerX -= 0.05 * (speed / maxSpeed);
+            
+            if (keys[38] || keys[87]) speed = Math.min(speed + accel, maxSpeed);
+            else if (keys[40] || keys[83]) speed = Math.max(speed - breaking, 0);
+            else speed = Math.max(speed - decel, 0);
+
+            distance += speed;
+            if (distance >= trackLength) distance -= trackLength;
+
+            // الخروج عن الطريق
+            if (Math.abs(playerX) > 1.2 && speed > 30) {
+                speed -= 2;
+                if (Math.abs(playerX) > 2) endGame();
+            }
+
+            scoreEl.innerText = Math.floor(distance / 10);
+            speedEl.innerText = Math.floor(speed);
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // السماء
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, width, height / 2);
+            
+            // الأرضية البعيدة
+            ctx.fillStyle = '#27ae60';
+            ctx.fillRect(0, height / 2, width, height / 2);
+
+            let baseSegment = road[Math.floor(distance / segmentLength) % road.length];
+            let offset = distance % segmentLength;
+            let playerSegment = road[Math.floor((distance + playerZ) / segmentLength) % road.length];
+            let x = 0, dx = -(baseSegment.curve * (offset / segmentLength));
+
+            for (let n = 0; n < 80; n++) {
+                let segment = road[(baseSegment.index + n) || (Math.floor(distance / segmentLength) + n) % road.length];
+                project(segment.p1, playerX * roadWidth - x, 1500, distance - (n >= road.length ? trackLength : 0));
+                project(segment.p2, playerX * roadWidth - x - dx, 1500, distance - (n >= road.length ? trackLength : 0));
+                
+                x += dx;
+                dx += segment.curve || 0;
+
+                if (segment.p1.camera.z <= cameraDepth) continue;
+
+                let p1 = segment.p1.screen, p2 = segment.p2.screen;
+                
+                // عشب
+                ctx.fillStyle = segment.color.grass;
+                ctx.fillRect(0, p2.y, width, p1.y - p2.y);
+                
+                // الطريق
+                drawPolygon(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, segment.color.road);
+                
+                // حواف الطريق
+                let rumW1 = p1.w * 0.1, rumW2 = p2.w * 0.1;
+                drawPolygon(p1.x - p1.w - rumW1, p1.y, rumW1, p2.x - p2.w - rumW2, p2.y, rumW2, segment.color.rum);
+                drawPolygon(p1.x + p1.w + rumW1, p1.y, rumW1, p2.x + p2.w + rumW2, p2.y, rumW2, segment.color.rum);
+            }
+
+            // رسم السيارة (بسيطة)
+            let carW = 100, carH = 50;
+            ctx.fillStyle = '#e74c3c';
+            ctx.fillRect(width / 2 - carW / 2, height - carH - 50, carW, carH);
+            ctx.fillStyle = '#333';
+            ctx.fillRect(width / 2 - carW / 2 + 5, height - 60, 20, 15);
+            ctx.fillRect(width / 2 + carW / 2 - 25, height - 60, 20, 15);
+            
+            requestAnimationFrame(() => {
+                update();
+                render();
+            });
+        }
+
+        function startGame() {
+            isPlaying = true;
+            distance = 0;
+            speed = 0;
+            playerX = 0;
+            menu.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            resetRoad();
+        }
+
+        function endGame() {
+            isPlaying = false;
+            gameOverScreen.style.display = 'flex';
+            document.getElementById('finalScore').innerText = "لقد قطعت مسافة: " + Math.floor(distance / 10) + " متر";
+        }
+
+        window.addEventListener('keydown', e => keys[e.keyCode] = true);
+        window.addEventListener('keyup', e => keys[e.keyCode] = false);
+        
+        // لمس للهواتف
+        const bL = document.getElementById('btnL'), bR = document.getElementById('btnR');
+        bL.ontouchstart = () => keys.left = true; bL.ontouchend = () => keys.left = false;
+        bR.ontouchstart = () => keys.right = true; bR.ontouchend = () => keys.right = false;
+
+        resetRoad();
+        render();
+    </script>
+</body>
+</html>
