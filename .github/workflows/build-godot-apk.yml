@@ -83,6 +83,8 @@ jobs:
           rm -rf "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           mv /tmp/templates/templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           echo "GODOT_BIN=$HOME/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$HOME/.local/share" >> "$GITHUB_ENV"
+          echo "GODOT_TEMPLATES=$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" >> "$GITHUB_ENV"
 
       - name: مفتاح التوقيع وإعداد المحرّك
         run: |
@@ -133,6 +135,11 @@ jobs:
           ls "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" | head -12 || true
           echo "--- editor settings ---"
           cat "$HOME/.config/godot/editor_settings-4.tres" || true
+          echo "--- templates check ---"
+          ls -la "$GODOT_TEMPLATES/android_debug.apk" "$GODOT_TEMPLATES/android_release.apk"
+          # تثبيت مسار القالب صراحةً حتى لا يعتمد التصدير على بحث Godot الداخلي.
+          sed -i "s|custom_template/debug=\"\"|custom_template/debug=\"$GODOT_TEMPLATES/android_debug.apk\"|" "$PROJECT_DIR/export_presets.cfg"
+          sed -i "s|custom_template/release=\"\"|custom_template/release=\"$GODOT_TEMPLATES/android_release.apk\"|" "$PROJECT_DIR/export_presets.cfg"
           echo "--- export preset ---"
           cat "$PROJECT_DIR/export_presets.cfg"
           echo "--- export ---"
