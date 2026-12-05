@@ -172,4 +172,4 @@ jobs:
             Nux Godot APK
             version: ${{ inputs.version_name }} (${{ inputs.version_code }})
             package: ${{ inputs.package_id }}
-          files: $GITHUB_WORKSPACE/app.apk
+          files: app.apk
