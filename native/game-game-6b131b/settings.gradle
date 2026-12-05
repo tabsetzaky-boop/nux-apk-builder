@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'العملاق الحديدي: سباق الشوارع'
+rootProject.name = 'nux-game-6b131b'
 include ':app'
