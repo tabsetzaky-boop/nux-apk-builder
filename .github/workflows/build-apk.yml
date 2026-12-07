@@ -40,7 +40,7 @@ on:
         default: "1"
         type: string
       source_type:
-        description: "site = صفحة HTML تُنزَّل وتُضمَّن داخل التطبيق، url = موقع يُفتح عن بُعد"
+        description: "site = صفحة HTML تُنزَّل وتُضمَّن داخل التطبيق، url = موقع يُفتح عن بُعد، zip = حزمة مشروع ويب تُفكّ داخل التطبيق"
         required: false
         default: "url"
         type: string
@@ -64,6 +64,36 @@ on:
         required: false
         default: ""
         type: string
+      permissions:
+        description: "أذونات مفعّلة مفصولة بفاصلة، مثل CAMERA,LOCATION"
+        required: false
+        default: ""
+        type: string
+      features:
+        description: "قدرات مفعّلة: notifications,background,shortcuts,quick_tile"
+        required: false
+        default: ""
+        type: string
+      project_root:
+        description: "جذر مشروع أندرويد داخل الحزمة (فارغ = جذر الأرشيف)"
+        required: false
+        default: ""
+        type: string
+      module_name:
+        description: "وحدة التطبيق داخل مشروع Gradle"
+        required: false
+        default: "app"
+        type: string
+      build_task:
+        description: "مهمة Gradle المطلوبة، مثل :app:assembleDebug"
+        required: false
+        default: "assembleDebug"
+        type: string
+      compile_sdk:
+        description: "إصدار compileSdk المكتشف من المشروع"
+        required: false
+        default: "34"
+        type: string
 
 permissions:
   contents: write
@@ -73,8 +103,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # مشروع ويب (HTML/CSS/JS) يُغلَّف داخل تطبيق Capacitor
   build:
     name: build
+    if: ${{ inputs.source_type != 'android' && inputs.source_type != 'flutter' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -86,6 +118,8 @@ jobs:
       SOURCE_URL: ${{ inputs.source_url || inputs.web_url }}
       ICON_URL: ${{ inputs.icon_url }}
       ICON_DARK_URL: ${{ inputs.icon_dark_url }}
+      PERMISSIONS: ${{ inputs.permissions }}
+      FEATURES: ${{ inputs.features }}
       BUILD_ID: ${{ inputs.build_id }}
       WORK_DIR: apk-build
 
@@ -160,7 +194,7 @@ jobs:
           }
           fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
 
-          if (process.env.SOURCE_TYPE !== "site") {
+          if (!["site", "zip"].includes(process.env.SOURCE_TYPE)) {
             const html = `<!doctype html>
           <html lang="ar" dir="rtl">
             <head>
@@ -198,6 +232,26 @@ jobs:
             fi
           fi
 
+          if [ "$SOURCE_TYPE" = "zip" ]; then
+            echo "تنزيل حزمة المشروع وفكّ ضغطها…"
+            rm -rf www && mkdir -p www
+            curl -fsSL --retry 3 --max-time 300 "$SOURCE_URL" -o /tmp/project.zip
+            unzip -q -o /tmp/project.zip -d www
+            rm -rf www/__MACOSX
+            if [ ! -f www/index.html ]; then
+              entry=$(find www -maxdepth 3 -name index.html -type f | head -n 1)
+              root=$(dirname "$entry")
+              if [ -n "$entry" ] && [ "$root" != "www" ]; then
+                shopt -s dotglob
+                mv "$root"/* www/ 2>/dev/null || true
+              fi
+            fi
+            if [ ! -f www/index.html ]; then
+              echo "الحزمة لا تحتوي index.html في الجذر أو داخل مجلد واحد."
+              exit 1
+            fi
+          fi
+
           npx cap add android
 
       - name: توليد أيقونات الأندرويد (فاتح وداكن)
@@ -228,6 +282,7 @@ jobs:
             echo "تجهيز أيقونة الوضع الداكن…"
             rm -rf /tmp/res-light && mkdir -p /tmp/res-light
             cp -r "$RES"/mipmap-* /tmp/res-light/
+            cp "$RES/values/ic_launcher_background.xml" /tmp/bg-light.xml 2>/dev/null || true
 
             curl -fsSL --retry 3 --max-time 120 "$ICON_DARK_URL" -o /tmp/icon-dark.png
             convert /tmp/icon-dark.png -background none -gravity center \
@@ -246,6 +301,10 @@ jobs:
 
             # إعادة أيقونة الوضع الفاتح كافتراضي.
             cp -r /tmp/res-light/* "$RES"/
+            cp /tmp/bg-light.xml "$RES/values/ic_launcher_background.xml" 2>/dev/null || true
+            mkdir -p "$RES/values-night"
+            cp /tmp/bg-light.xml "$RES/values-night/ic_launcher_background.xml" 2>/dev/null || true
+            sed -i 's/#[0-9A-Fa-f]\{6,8\}/#000000/' "$RES/values-night/ic_launcher_background.xml" 2>/dev/null || true
             ls -d "$RES"/mipmap-night-* >/dev/null
           fi
 
@@ -277,6 +336,121 @@ jobs:
           PY
 
           grep -n "applicationId\|versionCode\|versionName" android/app/build.gradle
+
+      - name: تفعيل الأذونات والاختصارات والزر السريع والإشعارات
+        run: |
+          set -euo pipefail
+          cd "$WORK_DIR"
+          python3 - <<'PY'
+          import os, re, pathlib
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          manifest = open(manifest_path, encoding="utf-8").read()
+          pkg = os.environ["PACKAGE_ID"]
+
+          permissions = [p.strip().upper() for p in os.environ.get("PERMISSIONS", "").split(",") if p.strip()]
+          features = [f.strip().lower() for f in os.environ.get("FEATURES", "").split(",") if f.strip()]
+
+          PERMISSION_MAP = {
+              "CAMERA": ["android.permission.CAMERA", "android.permission.CAMERA"],
+              "MICROPHONE": ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
+              "LOCATION": ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
+              "NOTIFICATIONS": ["android.permission.POST_NOTIFICATIONS", "android.permission.VIBRATE"],
+              "STORAGE": ["android.permission.READ_MEDIA_IMAGES", "android.permission.READ_EXTERNAL_STORAGE"],
+              "CONTACTS": ["android.permission.READ_CONTACTS"],
+              "PHONE": ["android.permission.READ_PHONE_STATE", "android.permission.CALL_PHONE"],
+              "VIBRATE": ["android.permission.VIBRATE"],
+          }
+
+          needed = {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
+          for name in permissions:
+              for item in PERMISSION_MAP.get(name, []):
+                  needed.add(item)
+
+          if "notifications" in features:
+              needed.update(["android.permission.POST_NOTIFICATIONS", "android.permission.VIBRATE"])
+          if "background" in features:
+              needed.update([
+                  "android.permission.FOREGROUND_SERVICE",
+                  "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+                  "android.permission.WAKE_LOCK",
+                  "android.permission.RECEIVE_BOOT_COMPLETED",
+              ])
+          if "quick_tile" in features:
+              needed.add("android.permission.BIND_QUICK_SETTINGS_TILE")
+
+          present = set(re.findall(r'android:name="([^"]+)"', manifest))
+          additions = "".join(
+              '\n    <uses-permission android:name="%s" />' % item
+              for item in sorted(needed)
+              if item not in present
+          )
+          if additions:
+              manifest = re.sub(r'(\n\s*<application)', additions + r'\1', manifest, count=1)
+
+          if "shortcuts" in features:
+              xml_dir = pathlib.Path("android/app/src/main/res/xml")
+              xml_dir.mkdir(parents=True, exist_ok=True)
+              shortcuts = (
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  '    <shortcut\n'
+                  '        android:shortcutId="open_app"\n'
+                  '        android:enabled="true"\n'
+                  '        android:icon="@mipmap/ic_launcher"\n'
+                  '        android:shortcutShortLabel="@string/app_name"\n'
+                  '        android:shortcutLongLabel="@string/app_name">\n'
+                  '        <intent\n'
+                  '            android:action="android.intent.action.MAIN"\n'
+                  '            android:targetPackage="' + pkg + '"\n'
+                  '            android:targetClass="' + pkg + '.MainActivity" />\n'
+                  '    </shortcut>\n'
+                  '</shortcuts>\n'
+              )
+              (xml_dir / "shortcuts.xml").write_text(shortcuts, encoding="utf-8")
+              meta = '\n            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />'
+              manifest = manifest.replace("</activity>", meta + "\n        </activity>", 1)
+
+          if "quick_tile" in features:
+              java_dir = pathlib.Path("android/app/src/main/java") / pkg.replace(".", "/")
+              java_dir.mkdir(parents=True, exist_ok=True)
+              java = (
+                  "package " + pkg + ";\n\n"
+                  "import android.content.Intent;\n"
+                  "import android.service.quicksettings.TileService;\n\n"
+                  "public class NuxQuickTile extends TileService {\n"
+                  "    @Override\n"
+                  "    public void onClick() {\n"
+                  "        super.onClick();\n"
+                  "        Intent intent = new Intent(this, MainActivity.class);\n"
+                  "        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);\n"
+                  "        try {\n"
+                  "            startActivityAndCollapse(intent);\n"
+                  "        } catch (Exception error) {\n"
+                  "            startActivity(intent);\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              (java_dir / "NuxQuickTile.java").write_text(java, encoding="utf-8")
+              service = (
+                  '\n        <service\n'
+                  '            android:name=".NuxQuickTile"\n'
+                  '            android:label="@string/app_name"\n'
+                  '            android:icon="@mipmap/ic_launcher"\n'
+                  '            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"\n'
+                  '            android:exported="true">\n'
+                  '            <intent-filter>\n'
+                  '                <action android:name="android.service.quicksettings.action.QS_TILE" />\n'
+                  '            </intent-filter>\n'
+                  '        </service>'
+              )
+              manifest = manifest.replace("</application>", service + "\n    </application>", 1)
+
+          open(manifest_path, "w", encoding="utf-8").write(manifest)
+          print("الأذونات المضافة:", ", ".join(sorted(needed)))
+          print("القدرات المفعّلة:", ", ".join(features) or "لا شيء")
+          PY
 
       - name: بناء ملف APK
         run: |
@@ -316,3 +490,255 @@ jobs:
           gh release create "apk-$BUILD_ID" dist/app-release.apk \
             --title "$APP_NAME v$VERSION_NAME" \
             --notes "تطبيق أندرويد مبني من منصة نوكس. معرّف الحزمة: $PACKAGE_ID — الإصدار: $VERSION_NAME ($VERSION_CODE)"
+
+  # ===== مشروع أندرويد أصلي (Gradle) — بناء حقيقي بمهمة assembleDebug =====
+  build-android:
+    name: build
+    if: ${{ inputs.source_type == 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_NAME: ${{ inputs.app_name }}
+      PACKAGE_ID: ${{ inputs.package_id }}
+      VERSION_NAME: ${{ inputs.version_name }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      SOURCE_URL: ${{ inputs.source_url || inputs.web_url }}
+      PROJECT_ROOT: ${{ inputs.project_root }}
+      MODULE_NAME: ${{ inputs.module_name }}
+      BUILD_TASK: ${{ inputs.build_task }}
+      COMPILE_SDK: ${{ inputs.compile_sdk }}
+      BUILD_ID: ${{ inputs.build_id }}
+
+    steps:
+      - name: جلب ملفات المستودع
+        uses: actions/checkout@v4
+
+      - name: تثبيت Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: تثبيت Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: تنزيل الحزمة وفكّها بأمان
+        run: |
+          set -euo pipefail
+          mkdir -p work && cd work
+          curl -fsSL --retry 3 --max-time 300 -o project.zip "$SOURCE_URL"
+          python3 - <<'PY'
+          import sys, zipfile
+          LIMIT_FILES, LIMIT_BYTES = 8000, 260 * 1024 * 1024
+          with zipfile.ZipFile("project.zip") as archive:
+              infos = archive.infolist()
+              if len(infos) > LIMIT_FILES:
+                  sys.exit("عدد ملفات الحزمة أكبر من الحد المسموح")
+              if sum(i.file_size for i in infos) > LIMIT_BYTES:
+                  sys.exit("الحجم بعد فك الضغط أكبر من الحد المسموح")
+              for info in infos:
+                  name = info.filename
+                  if name.startswith("/") or ".." in name.split("/") or ":" in name.split("/")[0]:
+                      sys.exit(f"مسار غير آمن داخل الحزمة: {name}")
+                  if (info.external_attr >> 16) & 0xF000 == 0xA000:
+                      sys.exit(f"رابط رمزي مرفوض: {name}")
+              archive.extractall("src")
+          print("تم فك الحزمة بأمان")
+          PY
+
+      - name: تجهيز مشروع Gradle
+        run: |
+          set -euo pipefail
+          ROOT="work/src/${PROJECT_ROOT}"
+          ROOT="${ROOT%/}"
+          if [ ! -d "$ROOT" ]; then echo "::error::جذر المشروع غير موجود: $ROOT"; exit 1; fi
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+          cd "$ROOT"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          touch gradle.properties
+          grep -q "android.useAndroidX" gradle.properties || echo "android.useAndroidX=true" >> gradle.properties
+          grep -q "android.enableJetifier" gradle.properties || echo "android.enableJetifier=true" >> gradle.properties
+          grep -q "org.gradle.jvmargs" gradle.properties || echo "org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" >> gradle.properties
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+          else
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+            chmod +x gradlew
+          fi
+          SDK="$(grep -rhoE 'compileSdk(Version)?[^0-9]{0,4}[0-9]{2}' . --include=build.gradle --include=build.gradle.kts 2>/dev/null | grep -oE '[0-9]{2}' | sort -n | tail -n1 || true)"
+          [ -z "$SDK" ] && SDK="${COMPILE_SDK:-34}"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-$SDK" "build-tools;34.0.0" "platform-tools" >/dev/null
+          echo "ثُبّتت منصة android-$SDK"
+
+      - name: بناء APK مع إصلاح تلقائي محدود
+        run: |
+          set -uo pipefail
+          cd "$PROJECT_DIR"
+          build() { ./gradlew "$BUILD_TASK" --stacktrace --no-daemon --console=plain 2>&1 | tee -a build.log; return "${PIPESTATUS[0]}"; }
+          if build; then echo "نجح البناء من المحاولة الأولى"; exit 0; fi
+          echo "فشل البناء — تجربة إصلاح تلقائي محدود"
+          cat > /tmp/repair.cjs <<'JS'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const { execSync } = require("node:child_process");
+          const [root, moduleName, packageId] = process.argv.slice(2);
+          const logFile = path.join(root, "build.log");
+          const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "";
+          const notes = [];
+          const moduleDir = path.join(root, moduleName || "app");
+          const gradleFile = ["build.gradle", "build.gradle.kts"]
+            .map((name) => path.join(moduleDir, name))
+            .find((file) => fs.existsSync(file));
+
+          if (gradleFile && /Namespace not specified/i.test(log)) {
+            let text = fs.readFileSync(gradleFile, "utf8");
+            if (!/\bnamespace\b/.test(text)) {
+              text = text.replace(/android\s*\{/, `android {\n    namespace "${packageId}"`);
+              fs.writeFileSync(gradleFile, text);
+              notes.push("أُضيف namespace إلى build.gradle من معرّف الحزمة");
+            }
+          }
+
+          const manifest = path.join(moduleDir, "src", "main", "AndroidManifest.xml");
+          if (fs.existsSync(manifest) && /android:exported/i.test(log)) {
+            let text = fs.readFileSync(manifest, "utf8");
+            const before = text;
+            text = text.replace(/<activity\b([^>]*)>/g, (match, attrs) => {
+              if (/android:exported/.test(attrs)) return match;
+              return `<activity${attrs} android:exported="${/intent-filter/.test(attrs) ? "true" : "false"}">`;
+            });
+            if (text !== before) {
+              fs.writeFileSync(manifest, text);
+              notes.push("أُضيف android:exported إلى الأنشطة في AndroidManifest");
+            }
+          }
+
+          const missing = /Failed to find target with hash string 'android-(\d+)'|platforms;android-(\d+)/.exec(log);
+          const sdk = missing ? missing[1] || missing[2] : "";
+          if (sdk) {
+            try {
+              execSync(`yes | sdkmanager --licenses >/dev/null 2>&1; sdkmanager "platforms;android-${sdk}"`, { stdio: "inherit" });
+              notes.push(`ثُبّتت منصة android-${sdk} المطلوبة`);
+            } catch (error) {
+              notes.push(`تعذّر تثبيت منصة android-${sdk}`);
+            }
+          }
+
+          fs.writeFileSync(path.join(root, "repair.txt"), notes.join("\n") || "لا إصلاح تلقائي متاح لهذا الخطأ.");
+          console.log(notes.join("\n") || "لا إصلاح تلقائي متاح لهذا الخطأ.");
+          JS
+          node /tmp/repair.cjs "$PROJECT_DIR" "$MODULE_NAME" "$PACKAGE_ID"
+          if build; then echo "نجح البناء بعد الإصلاح التلقائي"; exit 0; fi
+          echo "::error::فشل البناء بعد محاولة إصلاح واحدة"
+          tail -n 120 build.log
+          exit 1
+
+      - name: التحقق من ملف APK
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          APK=$(find . -path "*/outputs/apk/*" -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then echo "::error::لم يُنتج البناء ملف APK"; tail -n 80 build.log; exit 1; fi
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" > apk-info.txt 2>&1 || true
+          head -n 3 apk-info.txt || true
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" > signature.txt 2>&1 || true
+          sha256sum "$APK" | tee sha256.txt
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$APK" "$GITHUB_WORKSPACE/dist/app-debug.apk"
+          cp build.log "$GITHUB_WORKSPACE/dist/build.log"
+
+      - name: رفع ملف APK كـ Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-android-${{ github.run_id }}
+          path: dist/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: نشر ملف APK كإصدار قابل للتحميل
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release delete "apk-$BUILD_ID" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "apk-$BUILD_ID" dist/app-debug.apk dist/build.log \
+            --title "$APP_NAME v$VERSION_NAME" \
+            --notes "مشروع أندرويد مبني بـ Gradle. معرّف الحزمة: $PACKAGE_ID — الإصدار: $VERSION_NAME ($VERSION_CODE)"
+
+  # ===== مشروع Flutter — بناء APK عبر Flutter SDK =====
+  build-flutter:
+    name: build
+    if: ${{ inputs.source_type == 'flutter' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_NAME: ${{ inputs.app_name }}
+      VERSION_NAME: ${{ inputs.version_name }}
+      SOURCE_URL: ${{ inputs.source_url || inputs.web_url }}
+      PROJECT_ROOT: ${{ inputs.project_root }}
+      BUILD_ID: ${{ inputs.build_id }}
+      PACKAGE_ID: ${{ inputs.package_id }}
+
+    steps:
+      - name: جلب ملفات المستودع
+        uses: actions/checkout@v4
+
+      - name: تثبيت Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: تثبيت Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: تنزيل المشروع وفكّه
+        run: |
+          set -euo pipefail
+          mkdir -p work && cd work
+          curl -fsSL --retry 3 --max-time 300 -o project.zip "$SOURCE_URL"
+          python3 -c "import zipfile;zipfile.ZipFile('project.zip').extractall('src')"
+          echo "PROJECT_DIR=work/src/${PROJECT_ROOT%/}" >> "$GITHUB_ENV"
+
+      - name: بناء APK
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          flutter pub get
+          flutter build apk --debug 2>&1 | tee build.log
+
+      - name: تجهيز الملف النهائي
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          APK=$(find build/app/outputs -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then echo "::error::لم يُنتج Flutter ملف APK"; exit 1; fi
+          sha256sum "$APK" | tee sha256.txt
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$APK" "$GITHUB_WORKSPACE/dist/app-debug.apk"
+          cp build.log "$GITHUB_WORKSPACE/dist/build.log"
+
+      - name: رفع ملف APK كـ Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-flutter-${{ github.run_id }}
+          path: dist/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: نشر ملف APK كإصدار قابل للتحميل
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release delete "apk-$BUILD_ID" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "apk-$BUILD_ID" dist/app-debug.apk dist/build.log \
+            --title "$APP_NAME v$VERSION_NAME" \
+            --notes "تطبيق Flutter مبني من منصة نوكس — الإصدار $VERSION_NAME"
