@@ -564,7 +564,11 @@ jobs:
           if [ -f gradlew ]; then
             chmod +x gradlew
           else
-            gradle wrapper --gradle-version 8.7 --distribution-type bin
+            # يُنشأ الـ wrapper في مجلد فارغ: تشغيل gradle داخل المشروع يقيّم build.gradle
+            # فيفشل مع Gradle 9 (إزالة jcenter وغيره) قبل أن يبدأ البناء أصلًا.
+            WRAP="$(mktemp -d)"
+            ( cd "$WRAP" && gradle wrapper --gradle-version 8.7 --distribution-type bin >/dev/null )
+            cp -r "$WRAP/gradle" "$WRAP/gradlew" "$WRAP/gradlew.bat" .
             chmod +x gradlew
           fi
           SDK="$(grep -rhoE 'compileSdk(Version)?[^0-9]{0,4}[0-9]{2}' . --include=build.gradle --include=build.gradle.kts 2>/dev/null | grep -oE '[0-9]{2}' | sort -n | tail -n1 || true)"
@@ -600,6 +604,17 @@ jobs:
               fs.writeFileSync(gradleFile, text);
               notes.push("أُضيف namespace إلى build.gradle من معرّف الحزمة");
             }
+          }
+
+          // jcenter() أُزيلت من Gradle الحديثة: تُستبدل بمستودع Maven المركزي.
+          const gradleFiles = ["build.gradle", "build.gradle.kts", path.join(moduleName || "app", "build.gradle")]
+            .map((name) => path.join(root, name))
+            .filter((file) => fs.existsSync(file));
+          for (const file of gradleFiles) {
+            const text = fs.readFileSync(file, "utf8");
+            if (!/jcenter\s*\(\s*\)/.test(text)) continue;
+            fs.writeFileSync(file, text.replace(/jcenter\s*\(\s*\)/g, "mavenCentral()"));
+            notes.push("استُبدل jcenter() بمستودع mavenCentral()");
           }
 
           const manifest = path.join(moduleDir, "src", "main", "AndroidManifest.xml");
